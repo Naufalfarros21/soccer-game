@@ -21,10 +21,11 @@ Space or click to start.
 | Control | Action |
 | --- | --- |
 | WASD / arrow keys | Move the controlled player (white ring) |
-| Space / J, or mouse click | Shoot — toward the goal, or toward the mouse aim |
+| Space / J (hold), or mouse button (hold) | Charged shot — hold to build power (the bar under the shooter), release to strike, toward the goal or the mouse aim |
 | K / X | Pass to the teammate furthest upfield |
 | Shift | Sprint (drains stamina; it recovers when you stop) |
 | Q | Switch to another player |
+| 1 / 2 / 3 | Difficulty on the title screen: Santai / Seru / Sengit |
 | P / Esc | Pause |
 | M | Mute / unmute sound |
 | Enter | Start / restart |
@@ -37,13 +38,17 @@ goal line and comes out for loose balls near the goal.
 
 - **Full match:** 3:00 clock, scoreboard, kickoff after every goal, full-time
   screen with shots, passes, tackles and possession stats.
-- **Real football:** passing with a lead, shooting with aim at the far post,
-  pressing and tackling (a defender close to the carrier for a while wins
-  the ball), stamina that slows tired players, throw-ins, corners and goal
-  kicks.
-- **AI:** teammates make support runs, opponents press the carrier and hold
-  their shape, the goalkeeper tracks the ball, and the away team dribbles,
-  passes under pressure and shoots in range.
+- **Real football:** passing with a lead, charged shots (hold to build
+  power, release to strike — a full-power shot flies faster), shooting with
+  aim at the far post, pressing and tackling (a defender close to the carrier
+  for a while wins the ball), stamina that slows tired players, throw-ins,
+  corners and goal kicks.
+- **AI and difficulty:** teammates make support runs, opponents press the
+  carrier and hold their shape, the goalkeeper tracks the ball, dives with
+  a committed prediction and distributes, and the away team dribbles,
+  passes under pressure and shoots in range. Three difficulty levels
+  (Santai / Seru / Sengit, keys 1/2/3 on the title screen) retune the AI's
+  speed and the keeper's dive error for real.
 - **Feel:** a shot that travels with a trail, a ball that bounces off the
   posts' line, confetti and a crowd that jumps and cheers on a goal,
   synthesised WebAudio sounds (kick, pass, whistle, goal cheer, crowd) —
@@ -57,7 +62,9 @@ goal line and comes out for loose balls near the goal.
 - `game/index.html` — the page; loads `game/src/main.js` as a module.
 - `game/src/config.js` — pitch, teams, tuning numbers and colours.
 - `game/src/world.js` — the rules and simulation (players, ball, goals,
-  restarts, clock, stats). No drawing, no browser in it.
+  restarts, clock, stats, chargedShot). No drawing, no browser in it.
+- `game/src/difficulty.js` — the three difficulty levels and how they
+  retune the AI.
 - `game/src/render.js` — drawing only: pitch, stands, players, ball,
   scoreboard and panels.
 - `game/src/input.js` — keyboard and mouse input.
@@ -74,9 +81,9 @@ goal line and comes out for loose balls near the goal.
 
 Take them with the shot scenes, for example with the starter's `shots.json`:
 
-- `?shot=start&seed=7` — title screen over the lined-up teams.
-- `?shot=play&seed=7` — mid-match, ball in play.
+- `?shot=play&seed=7` — mid-match, a charged shot in flight (also the cover).
 - `?shot=goal&seed=7` — the goal celebration, confetti and crowd.
+- `?shot=start&seed=7` — title screen over the lined-up teams.
 - `?shot=end&seed=7` — full time, with the match stats.
 
 ## License

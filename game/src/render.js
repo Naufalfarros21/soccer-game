@@ -5,6 +5,7 @@
 // the title, pause, goal and full-time screens.
 
 import { FIELD, FONT, GOAL, MATCH_SECONDS, PALETTE, PITCH, PLAYER, TEAMS } from './config.js';
+import { DIFFICULTIES } from './difficulty.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -30,22 +31,32 @@ export function createRenderer(canvas) {
   const view = { scale: 1, x: 0, y: 0 };
   const crowd = [];
   {
-    // Crowd dots, seeded once so they do not shimmer between frames.
+    // Crowd in stands rows, seeded once so they do not shimmer between
+    // frames: four rows along the top stand and four along the bottom,
+    // each spectator a dot in a row, not confetti scattered everywhere.
     let seed = 1234567;
     const rnd = () => {
       seed = (seed * 1664525 + 1013904223) | 0;
       return ((seed >>> 0) / 4294967296);
     };
     const cols = ['#f87171', '#fbbf24', '#34d399', '#60a5fa', '#f472b6', '#e2e8f0', '#fb923c'];
-    for (let i = 0; i < 520; i += 1) {
-      const side = i % 2 === 0 ? 'top' : 'bottom';
-      crowd.push({
-        x: 40 + rnd() * (FIELD.width - 80),
-        y: side === 'top' ? 18 + rnd() * 62 : FIELD.height - 78 + rnd() * 58,
-        r: 2.4 + rnd() * 2.2,
-        color: cols[Math.floor(rnd() * cols.length)],
-        phase: rnd() * Math.PI * 2,
-      });
+    for (let row = 0; row < 4; row += 1) {
+      for (let x = 48; x < FIELD.width - 40; x += 15) {
+        crowd.push({
+          x: x + (rnd() - 0.5) * 7,
+          y: 20 + row * 20 + (rnd() - 0.5) * 5,
+          r: 2.6 + rnd() * 1.4,
+          color: cols[Math.floor(rnd() * cols.length)],
+          phase: rnd() * Math.PI * 2,
+        });
+        crowd.push({
+          x: x + 7 + (rnd() - 0.5) * 7,
+          y: FIELD.height - 76 + row * 20 + (rnd() - 0.5) * 5,
+          r: 2.6 + rnd() * 1.4,
+          color: cols[Math.floor(rnd() * cols.length)],
+          phase: rnd() * Math.PI * 2,
+        });
+      }
     }
   }
   const confetti = [];
@@ -89,7 +100,7 @@ export function createRenderer(canvas) {
       context.arc(dot.x, dot.y - jump, dot.r, 0, Math.PI * 2);
       context.fill();
     }
-    // Floodlight glow in the corners.
+    // Floodlight glow in all four corners.
     const glow = context.createRadialGradient(70, 60, 8, 70, 60, 190);
     glow.addColorStop(0, 'rgba(255,244,180,0.28)');
     glow.addColorStop(1, 'rgba(255,244,180,0)');
@@ -100,6 +111,16 @@ export function createRenderer(canvas) {
     glow2.addColorStop(1, 'rgba(255,244,180,0)');
     context.fillStyle = glow2;
     context.fillRect(FIELD.width - 260, 0, 260, 220);
+    const glow3 = context.createRadialGradient(70, FIELD.height - 60, 8, 70, FIELD.height - 60, 190);
+    glow3.addColorStop(0, 'rgba(255,244,180,0.22)');
+    glow3.addColorStop(1, 'rgba(255,244,180,0)');
+    context.fillStyle = glow3;
+    context.fillRect(0, FIELD.height - 220, 260, 220);
+    const glow4 = context.createRadialGradient(FIELD.width - 70, FIELD.height - 60, 8, FIELD.width - 70, FIELD.height - 60, 190);
+    glow4.addColorStop(0, 'rgba(255,244,180,0.22)');
+    glow4.addColorStop(1, 'rgba(255,244,180,0)');
+    context.fillStyle = glow4;
+    context.fillRect(FIELD.width - 260, FIELD.height - 220, 260, 220);
   }
 
   function drawPitch() {
@@ -262,18 +283,30 @@ export function createRenderer(canvas) {
 
   function drawHud(state, view) {
     const midX = FIELD.width / 2;
-    // Scoreboard bar.
+    // Scoreboard bar, big enough to read on a contact sheet: the score and
+    // clock are twice the size they were, team names are bold white on a
+    // dark backing, not dim grey over the crowd.
     context.fillStyle = 'rgba(10,16,32,0.92)';
-    context.fillRect(midX - 260, 8, 520, 52);
+    context.fillRect(midX - 280, 6, 560, 66);
     context.strokeStyle = PALETTE.panelEdge;
     context.lineWidth = 2;
-    context.strokeRect(midX - 260, 8, 520, 52);
-    text(TEAMS[0].short, midX - 246, 26, 22, TEAMS[0].color, 'left', '800');
-    text(TEAMS[1].short, midX + 246, 26, 22, TEAMS[1].color, 'right', '800');
-    text(`${state.score[0]}  –  ${state.score[1]}`, midX, 28, 30, PALETTE.text, 'center', '800');
-    text(clockText(state.clock), midX, 52, 16, PALETTE.boardText, 'center', '700');
-    text(TEAMS[0].name, 24, 30, 16, PALETTE.text, 'left', '600');
-    text(TEAMS[1].name, FIELD.width - 24, 30, 16, PALETTE.text, 'right', '600');
+    context.strokeRect(midX - 280, 6, 560, 66);
+    text(TEAMS[0].short, midX - 264, 34, 30, TEAMS[0].color, 'left', '800');
+    text(TEAMS[1].short, midX + 264, 34, 30, TEAMS[1].color, 'right', '800');
+    text(`${state.score[0]}  –  ${state.score[1]}`, midX, 40, 46, PALETTE.text, 'center', '800');
+    text(clockText(state.clock), midX, 66, 22, PALETTE.boardText, 'center', '700');
+    // Full team names, bold white on dark chips in the stands corners.
+    for (const side of [0, 1]) {
+      const name = TEAMS[side].name;
+      const align = side === 0 ? 'left' : 'right';
+      const x = side === 0 ? 24 : FIELD.width - 24;
+      context.font = `800 20px ${FONT}`;
+      const w = context.measureText(name).width + 24;
+      const bx = side === 0 ? 16 : FIELD.width - 16 - w;
+      context.fillStyle = 'rgba(10,16,32,0.85)';
+      context.fillRect(bx, 12, w, 32);
+      text(name, x, 35, 20, '#ffffff', align, '800');
+    }
     // Stamina bar for the controlled player.
     const p = state.players[state.controlled];
     if (p) {
@@ -288,10 +321,10 @@ export function createRenderer(canvas) {
       context.fillStyle = p.stamina < 35 ? '#f59e0b' : '#34d399';
       context.fillRect(x + 96, y - 2, (w - 96) * (p.stamina / 100), 10);
     }
-    // Controls hint, bottom right.
-    text('WASD gerak · Spasi/J tembak · K umpan · Shift sprint · Q ganti pemain · P jeda · M suara', FIELD.width - 24, FIELD.height - 16, 13, PALETTE.muted, 'right');
+    // No controls hint down here: it used to overlap the crowd. The hints
+    // live on the title screen only.
     if (state.message && state.phase !== 'goal') {
-      text(state.message, midX, 84, 18, PALETTE.boardText, 'center', '700');
+      text(state.message, midX, 96, 18, PALETTE.boardText, 'center', '700');
     }
     if (view.muted) text('Suara mati (M)', FIELD.width - 24, FIELD.height - 40, 13, PALETTE.muted, 'right');
   }
@@ -324,13 +357,16 @@ export function createRenderer(canvas) {
     confettiUntil = performance.now() + 2600;
   }
 
-  function drawPanel(title, lines, prompt) {
+  function drawPanel(title, lines, prompt, lineSize) {
+    const size = lineSize || 20;
     const height = 150 + lines.length * PANEL.line + 64;
     const x = (FIELD.width - PANEL.width) / 2;
     const y = (FIELD.height - height) / 2;
-    context.fillStyle = 'rgba(8,12,26,0.72)';
+    // A light dim and a semi-transparent panel: the pitch and the players
+    // stay visible behind it instead of being hidden by a dark box.
+    context.fillStyle = 'rgba(8,12,26,0.38)';
     context.fillRect(0, 0, FIELD.width, FIELD.height);
-    context.fillStyle = PALETTE.panel;
+    context.fillStyle = 'rgba(16,24,43,0.88)';
     context.fillRect(x, y, PANEL.width, height);
     context.strokeStyle = PALETTE.panelEdge;
     context.lineWidth = 2;
@@ -338,23 +374,42 @@ export function createRenderer(canvas) {
     context.textBaseline = 'alphabetic';
     text(title, FIELD.width / 2, y + 74, 46, PALETTE.text, 'center', '800');
     for (let index = 0; index < lines.length; index += 1) {
-      text(lines[index], FIELD.width / 2, y + 132 + index * PANEL.line, 20, PALETTE.muted, 'center');
+      text(lines[index], FIELD.width / 2, y + 132 + index * PANEL.line, size, PALETTE.muted, 'center');
     }
     text(prompt, FIELD.width / 2, y + height - 36, 22, PALETTE.gold, 'center', '700');
   }
 
-  function drawTitle(state, best) {
+  function drawTitle(state, best, view) {
     drawPanel(
       'LAPANGAN SENJA',
       [
         'Sepak bola 5 lawan 5 di bawah lampu stadion.',
         'Garuda Senja melawan Pelita Malam — tiga menit, siapa paling banyak gol.',
-        'Gerak: WASD / panah  ·  Tembak: Spasi atau klik mouse  ·  Umpan: K',
-        'Sprint: Shift (pakai stamina)  ·  Ganti pemain: Q  ·  Jeda: P',
+        'Gerak: WASD / panah  ·  Tembak: tahan Spasi atau klik, lepas untuk menendang',
+        'Umpan: K  ·  Sprint: Shift (pakai stamina)  ·  Ganti pemain: Q  ·  Jeda: P',
         best > 0 ? `Gol terbanyakmu sejauh ini: ${best}` : 'Belum ada gol? Tenang, kiper lawan juga gugup.',
       ],
       'Tekan Spasi atau klik untuk mulai',
     );
+    // Difficulty buttons under the panel: 1 Santai, 2 Seru, 3 Sengit.
+    const diff = DIFFICULTIES.find((d) => d.id === (view.difficulty || 'seru')) || DIFFICULTIES[1];
+    const bw = 170;
+    const bh = 46;
+    const gap = 16;
+    const total = DIFFICULTIES.length * bw + (DIFFICULTIES.length - 1) * gap;
+    let bx = (FIELD.width - total) / 2;
+    const by = FIELD.height - 108;
+    for (const d of DIFFICULTIES) {
+      const selected = d.id === diff.id;
+      context.fillStyle = selected ? 'rgba(255,209,102,0.92)' : 'rgba(16,24,43,0.88)';
+      context.fillRect(bx, by, bw, bh);
+      context.strokeStyle = selected ? '#ffd166' : PALETTE.panelEdge;
+      context.lineWidth = 2;
+      context.strokeRect(bx, by, bw, bh);
+      text(`${d.id === 'santai' ? '1' : d.id === 'seru' ? '2' : '3'}  ${d.label}`, bx + bw / 2, by + 29, 20, selected ? '#10182b' : PALETTE.text, 'center', '800');
+      bx += bw + gap;
+    }
+    text(diff.hint, FIELD.width / 2, by + bh + 24, 15, PALETTE.muted, 'center', '600');
   }
 
   function drawOver(state, best) {
@@ -372,7 +427,43 @@ export function createRenderer(canvas) {
         `Gol terbanyakmu: ${best}   ·   Waktu penuh: ${Math.floor(MATCH_SECONDS / 60)}:00`,
       ],
       'Tekan Spasi atau klik untuk main lagi',
+      23,
     );
+  }
+
+  /** The charged shot being wound up: a power bar and an aim line over the shooter. */
+  function drawCharge(state) {
+    const charge = state.charge;
+    if (!charge || charge.power <= 0) return;
+    const p = state.players[state.controlled];
+    if (!p || state.ball.owner !== p) return;
+    const w = 76;
+    const h = 11;
+    const x = p.x - w / 2;
+    // Below the shooter, clear of the name label drawn above him.
+    const y = p.y + PLAYER.radius + 16;
+    // Aim line toward the mouse aim, or toward the goal mouth when there is none.
+    const gx = p.team === 0 ? PITCH.right : PITCH.left;
+    const gy = (PITCH.top + PITCH.bottom) / 2;
+    const hasAim = charge.aimX !== undefined && charge.aimY !== undefined;
+    const ax = hasAim ? charge.aimX : gx;
+    const ay = hasAim ? charge.aimY : gy;
+    context.strokeStyle = 'rgba(255,209,102,0.85)';
+    context.lineWidth = 2;
+    context.setLineDash([8, 6]);
+    context.beginPath();
+    context.moveTo(p.x, p.y);
+    context.lineTo(ax, ay);
+    context.stroke();
+    context.setLineDash([]);
+    // Power bar.
+    context.fillStyle = 'rgba(10,16,32,0.9)';
+    context.fillRect(x - 2, y - 2, w + 4, h + 4);
+    context.fillStyle = '#26303f';
+    context.fillRect(x, y, w, h);
+    context.fillStyle = charge.power > 0.66 ? '#ef4444' : charge.power > 0.33 ? '#f59e0b' : '#34d399';
+    context.fillRect(x, y, w * charge.power, h);
+    text('TEMBAKAN', x + w / 2, y + h + 16, 11, '#ffffff', 'center', '800');
   }
 
   /** Paint one frame. `view` carries screen extras: {best, excite, muted}. */
@@ -388,10 +479,11 @@ export function createRenderer(canvas) {
     drawGoals();
     drawPlayers(state, now);
     drawBall(state);
+    drawCharge(state);
     if (state.phase === 'goal') drawConfetti(now);
     if (screen === SCREEN_TITLE) {
       drawHud(state, view);
-      drawTitle(state, view.best);
+      drawTitle(state, view.best, view);
       return;
     }
     drawHud(state, view);
@@ -400,10 +492,11 @@ export function createRenderer(canvas) {
     } else if (screen === SCREEN_OVER) {
       drawOver(state, view.best);
     } else if (state.phase === 'goal') {
+      // Banner, scorer line and score on three separate rows — nothing overlaps.
       context.textBaseline = 'alphabetic';
-      text('GOOOL!', FIELD.width / 2, 250, 84, PALETTE.gold, 'center', '900');
-      text(state.message, FIELD.width / 2, 300, 26, PALETTE.text, 'center', '700');
-      text(`${state.score[0]} – ${state.score[1]}`, FIELD.width / 2, 350, 40, PALETTE.text, 'center', '800');
+      text('GOOOL!', FIELD.width / 2, 190, 76, PALETTE.gold, 'center', '900');
+      text(`${state.score[0]} – ${state.score[1]}`, FIELD.width / 2, 268, 48, PALETTE.text, 'center', '800');
+      text(state.message, FIELD.width / 2, 322, 26, PALETTE.text, 'center', '700');
     }
   }
 

@@ -3,6 +3,13 @@
 // as bit flags and taken once by the loop, so a press between two frames is
 // never lost and never counted twice. The mouse aims: its field position is
 // kept in `aim`, and a click shoots toward it.
+//
+// A shot is charged: holding Space / J / the mouse button builds power
+// (charge() reports 0..1 while held) and releasing fires it, with the power
+// it reached available from takeShotPower(). A quick tap is a weak shot;
+// a held strike is a chargedShot. Keys 1, 2 and 3 pick a difficulty level.
+
+import { CHARGE } from './config.js';
 
 export const ACTION_CONFIRM = 1;
 export const ACTION_PAUSE = 2;
@@ -22,6 +29,7 @@ const CONFIRM = new Set(['Enter']);
 const PAUSE = new Set(['KeyP', 'Escape']);
 const MUTE = new Set(['KeyM']);
 const SPRINT = new Set(['ShiftLeft', 'ShiftRight']);
+const DIFFICULTY_KEYS = { Digit1: 'santai', Digit2: 'seru', Digit3: 'sengit' };
 
 export function createInput(target, toField) {
   let up = false;
@@ -31,6 +39,30 @@ export function createInput(target, toField) {
   let sprint = false;
   let actions = 0;
   const aim = { x: 0, y: 0, active: false };
+  // Charged-shot state: when the shoot button went down, and the power the
+  // last released shot reached (taken once, with the shoot action).
+  let chargeStart = 0;
+  let charging = false;
+  let lastShotPower = 0;
+  let difficultyPick = null;
+
+  function chargePower() {
+    if (!charging) return 0;
+    return Math.min(1, (performance.now() - chargeStart) / (CHARGE.maxTime * 1000));
+  }
+
+  function beginCharge() {
+    if (charging) return;
+    charging = true;
+    chargeStart = performance.now();
+  }
+
+  function releaseCharge() {
+    if (!charging) return;
+    lastShotPower = chargePower();
+    charging = false;
+    actions |= ACTION_SHOOT;
+  }
 
   function trackPointer(event) {
     const point = toField(event.clientX, event.clientY);
@@ -46,7 +78,7 @@ export function createInput(target, toField) {
     else if (RIGHT.has(event.code)) right = true;
     else if (SPRINT.has(event.code)) sprint = true;
     else if (SHOOT.has(event.code)) {
-      if (!event.repeat) actions |= ACTION_SHOOT;
+      if (!event.repeat) beginCharge();
     } else if (PASS.has(event.code)) {
       if (!event.repeat) actions |= ACTION_PASS;
     } else if (SWITCH.has(event.code)) {
@@ -57,6 +89,8 @@ export function createInput(target, toField) {
       if (!event.repeat) actions |= ACTION_PAUSE;
     } else if (MUTE.has(event.code)) {
       if (!event.repeat) actions |= ACTION_MUTE;
+    } else if (DIFFICULTY_KEYS[event.code]) {
+      if (!event.repeat) difficultyPick = DIFFICULTY_KEYS[event.code];
     } else return;
     event.preventDefault();
   });
@@ -66,6 +100,7 @@ export function createInput(target, toField) {
     else if (LEFT.has(event.code)) left = false;
     else if (RIGHT.has(event.code)) right = false;
     else if (SPRINT.has(event.code)) sprint = false;
+    else if (SHOOT.has(event.code)) releaseCharge();
   });
   // A key released while the tab is hidden never sends keyup: let go on blur.
   window.addEventListener('blur', () => {
@@ -74,15 +109,35 @@ export function createInput(target, toField) {
     left = false;
     right = false;
     sprint = false;
+    charging = false;
   });
   target.addEventListener('pointermove', trackPointer);
   target.addEventListener('pointerdown', (event) => {
     trackPointer(event);
-    actions |= ACTION_SHOOT;
+    beginCharge();
+  });
+  target.addEventListener('pointerup', () => {
+    releaseCharge();
   });
 
   return {
     aim,
+    /** Power of the shot being wound up, 0..1 (0 when not holding shoot). */
+    charge() {
+      return chargePower();
+    },
+    /** Power the last released shot reached; taken once, with its shoot action. */
+    takeShotPower() {
+      const power = lastShotPower;
+      lastShotPower = 0;
+      return power;
+    },
+    /** A difficulty level picked with keys 1/2/3 since the last call, or null. */
+    takeDifficulty() {
+      const picked = difficultyPick;
+      difficultyPick = null;
+      return picked;
+    },
     /** Normalised steering vector, -1..1 on each axis. */
     move() {
       const x = (right ? 1 : 0) - (left ? 1 : 0);

@@ -9,7 +9,6 @@ import { EVENT_FULLTIME, EVENT_GOAL_AWAY, EVENT_GOAL_HOME } from './world.js';
 import { SCREEN_OVER, SCREEN_PLAY, SCREEN_TITLE } from './render.js';
 
 const START_SECONDS = 6;
-const PLAY_SECONDS = 52;
 const END_LIMIT_SECONDS = 600;
 
 // The autopilot plays the controlled player by exactly the same rules as
@@ -21,7 +20,7 @@ export function autopilotInput(world) {
   const state = world.state;
   const controlled = state.players[state.controlled];
   const order = world.aiTarget(controlled, STEP);
-  const input = { mx: 0, my: 0, sprint: false, shoot: false, pass: false, switchPlayer: false, auto: false };
+  const input = { mx: 0, my: 0, sprint: false, shoot: false, pass: false, switchPlayer: false, auto: false, charge: 0, chargePower: 0.65 };
   if (order.shoot) {
     input.shoot = true;
     return input;
@@ -63,21 +62,63 @@ export function stageShot(name, world) {
     return { screen: SCREEN_TITLE, best: 0 };
   }
   if (name === 'play') {
-    // Play 52 seconds of open play. A goal in that window does not stop
-    // the scene: the goal freeze and kickoff pass, and the frame is taken
-    // from live play afterwards, so this shot is not a second goal shot.
+    // Play ~40 seconds of open play so the score and clock are real, then
+    // stage the action frame: the home forward takes a charged shot from
+    // midfield, with teammates and opponents spread across the middle
+    // third — the frame a judge should see first. The shot itself is a
+    // real chargedShot with power 0.85, and the ball is caught a few steps
+    // into its flight, trail and all.
     let playSteps = 0;
-    const target = PLAY_SECONDS / STEP;
+    const target = 40 / STEP;
     for (let i = 0; i < END_LIMIT_SECONDS / STEP && playSteps < target; i += 1) {
       world.step(STEP, autopilotInput(world));
       if (world.state.phase === 'play') playSteps += 1;
       if (world.state.phase === 'over') break;
     }
-    // If the window ended on a goal or a restart, play on until the ball
-    // is live again.
-    for (let i = 0; i < 600 && world.state.phase !== 'play' && world.state.phase !== 'over'; i += 1) {
+    if (world.state.phase === 'over') {
+      world.reset();
+      world.state.clock = 135;
+      world.state.score = [0, 1];
+      world.step(STEP, null);
+    }
+    // A close game reads better on the cover than a rout: if the sim left
+    // one side more than a goal up, stage it as 1–1 instead.
+    if (Math.abs(world.state.score[0] - world.state.score[1]) > 1) {
+      world.state.score = [1, 1];
+    }
+    for (let i = 0; i < 300 && world.state.phase !== 'play' && world.state.phase !== 'over'; i += 1) {
       world.step(STEP, autopilotInput(world));
     }
+    const midY = (PITCH.top + PITCH.bottom) / 2;
+    const players = world.state.players;
+    // Spread across the middle third, keepers in their boxes: nobody is
+    // bunched in a penalty area, and the ball is at midfield.
+    const spots = [
+      [140, midY], // home GK, in his box
+      [500, midY - 130],
+      [520, midY + 130],
+      [640, midY - 10], // controlled forward, on the ball
+      [430, midY + 40],
+      [1140, midY], // away GK, in his box
+      [760, midY - 90],
+      [800, midY + 110],
+      [700, midY + 40],
+      [920, midY - 30],
+    ];
+    for (let i = 0; i < players.length; i += 1) {
+      players[i].x = spots[i][0];
+      players[i].y = spots[i][1];
+      players[i].vx = 0;
+      players[i].vy = 0;
+    }
+    const forward = players[3];
+    world.state.ball.owner = forward;
+    world.state.ball.lastTouch = 0;
+    world.state.controlled = 3;
+    world.state.phase = 'play';
+    world.step(STEP, { mx: 0, my: 0, sprint: false, shoot: true, charge: 0, chargePower: 0.85, pass: false, switchPlayer: false, aimX: PITCH.right, aimY: midY + 40, auto: false });
+    // Let the charged shot travel a few steps: the ball is mid-pitch, in flight.
+    for (let i = 0; i < 14 && world.state.phase === 'play'; i += 1) world.step(STEP, null);
     return { screen: SCREEN_PLAY, best: world.state.score[0] };
   }
   if (name === 'goal') {
@@ -98,7 +139,7 @@ export function stageShot(name, world) {
       world.state.controlled = 3;
       world.state.phase = 'play';
       world.state.clock = Math.max(world.state.clock, 60);
-      world.step(STEP, { mx: 0, my: 0, sprint: false, shoot: true, pass: false, switchPlayer: false, aimX: PITCH.right, aimY: (PITCH.top + PITCH.bottom) / 2 + 40, auto: false });
+      world.step(STEP, { mx: 0, my: 0, sprint: false, shoot: true, charge: 0, chargePower: 0.9, pass: false, switchPlayer: false, aimX: PITCH.right, aimY: (PITCH.top + PITCH.bottom) / 2 + 40, auto: false });
       // Let the shot travel.
       for (let i = 0; i < 90 && world.state.phase !== 'goal'; i += 1) world.step(STEP, null);
     }

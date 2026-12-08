@@ -7,6 +7,7 @@
 // stages that scene instead of running the loop, paints it twice and sets
 // window.__shotReady for a screenshot.
 import { BEST_KEY, FIELD, STEP } from './config.js';
+import { DIFFICULTY_KEY, difficultyById } from './difficulty.js';
 import { createRandom } from './random.js';
 import { createWorld, EVENT_FULLTIME, EVENT_GOAL_AWAY, EVENT_GOAL_HOME, EVENT_KICK, EVENT_PASS, EVENT_TACKLE, EVENT_WHISTLE } from './world.js';
 import { ACTION_CONFIRM, ACTION_MUTE, ACTION_PASS, ACTION_PAUSE, ACTION_SHOOT, ACTION_SWITCH, createInput } from './input.js';
@@ -24,7 +25,24 @@ const seed = Number.isInteger(seedParam) ? seedParam : Math.floor(Math.random() 
 
 const canvas = document.getElementById('game');
 const status = document.getElementById('status');
-const world = createWorld(createRandom(seed));
+
+function readDifficulty() {
+  try {
+    return difficultyById(window.localStorage.getItem(DIFFICULTY_KEY) ?? 'seru').id;
+  } catch {
+    return 'seru';
+  }
+}
+
+function saveDifficulty(id) {
+  try {
+    window.localStorage.setItem(DIFFICULTY_KEY, id);
+  } catch {
+    // Storage can be off: the difficulty then lasts this visit only.
+  }
+}
+
+const world = createWorld(createRandom(seed), readDifficulty());
 // Debug hook for automated checks (state only; no credentials, no network).
 window.__world = world;
 const renderer = createRenderer(canvas);
@@ -60,7 +78,7 @@ function runShot(name) {
   if (scene.goal) renderer.spawnConfetti();
   let painted = 0;
   function paint() {
-    renderer.draw(world.state, scene.screen, { best: scene.best, excite: scene.goal ? 1 : 0, muted: false });
+    renderer.draw(world.state, scene.screen, { best: scene.best, excite: scene.goal ? 1 : 0, muted: false, difficulty: readDifficulty() });
     painted += 1;
     if (painted < 2) requestAnimationFrame(paint);
     else window.__shotReady = true;
@@ -70,8 +88,11 @@ function runShot(name) {
 
 function runGame() {
   const input = createInput(canvas, toField);
+  // Debug hook for automated checks (input only; no credentials, no network).
+  window.__input = input;
   let screen = SCREEN_TITLE;
   let best = readBest();
+  let difficulty = readDifficulty();
   let accumulator = 0;
   let last = performance.now();
   let excite = 0;
@@ -125,6 +146,13 @@ function runGame() {
     if (actions & ACTION_MUTE) {
       audio.setMuted(!audio.isMuted());
     }
+    const picked = input.takeDifficulty();
+    if (picked && screen === SCREEN_TITLE) {
+      difficulty = picked;
+      world.setDifficulty(picked);
+      saveDifficulty(picked);
+      announce(`Tingkat kesulitan: ${difficultyById(picked).label}.`);
+    }
     if (actions & ACTION_CONFIRM) {
       audio.unlock();
       if (screen === SCREEN_TITLE || screen === SCREEN_OVER) startGame();
@@ -159,6 +187,8 @@ function runGame() {
       my: move.y,
       sprint: input.sprinting(),
       shoot: Boolean(actions & ACTION_SHOOT),
+      charge: input.charge(),
+      chargePower: input.takeShotPower(),
       pass: Boolean(actions & ACTION_PASS),
       switchPlayer: Boolean(actions & ACTION_SWITCH),
       aimX: input.aim.active ? input.aim.x : undefined,
@@ -183,7 +213,7 @@ function runGame() {
     } else {
       accumulator = 0;
     }
-    renderer.draw(world.state, screen, { best, excite, muted: audio.isMuted() });
+    renderer.draw(world.state, screen, { best, excite, muted: audio.isMuted(), difficulty });
   }
 
   // Leaving the tab pauses a running game rather than letting the clock run unseen.

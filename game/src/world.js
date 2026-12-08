@@ -5,7 +5,8 @@
 // and returns what happened as bit flags, so the caller can react (sounds,
 // banners) without the world knowing about screens or sound.
 
-import { BALL, FORMATION, GOAL, MATCH_SECONDS, PASS, PITCH, PLAYER, SHOOT, TEAMS } from './config.js';
+import { BALL, CHARGE, FORMATION, GOAL, MATCH_SECONDS, PASS, PITCH, PLAYER, SHOOT, TEAMS } from './config.js';
+import { difficultyById } from './difficulty.js';
 
 export const EVENT_GOAL_HOME = 1;
 export const EVENT_GOAL_AWAY = 2;
@@ -29,7 +30,14 @@ function dist(ax, ay, bx, by) {
   return Math.hypot(ax - bx, ay - by);
 }
 
-export function createWorld(random) {
+export function createWorld(random, difficultyId) {
+  let diff = difficultyById(difficultyId);
+
+  /** Retune the AI live (the title screen's difficulty buttons use this). */
+  function setDifficulty(id) {
+    diff = difficultyById(id);
+    return diff;
+  }
   const players = [];
   for (let team = 0; team < 2; team += 1) {
     for (let i = 0; i < 5; i += 1) {
@@ -68,6 +76,9 @@ export function createWorld(random) {
     controlled: 3,
     goalScorer: null,
     goalTeam: -1,
+    /** A charged shot being wound up: {power, aimX, aimY} or null. The
+     * renderer draws its power bar and aim line from this. */
+    charge: null,
     stats: {
       shots: [0, 0],
       passes: [0, 0],
@@ -116,6 +127,7 @@ export function createWorld(random) {
     state.goalTeam = -1;
     state.stats = { shots: [0, 0], passes: [0, 0], tackles: [0, 0], possession: [0, 0] };
     state.message = '';
+    state.charge = null;
     placeForKickoff(0);
   }
 
@@ -155,7 +167,7 @@ export function createWorld(random) {
     return best;
   }
 
-  function shootBall(player, aimX, aimY) {
+  function shootBall(player, aimX, aimY, power) {
     const gx = goalCentreX(player.team);
     const gy = (PITCH.top + PITCH.bottom) / 2;
     const goalDist = dist(player.x, player.y, gx, gy);
@@ -170,11 +182,15 @@ export function createWorld(random) {
       // Long shots sometimes drift wide: a 400-pixel hit is not a tap-in.
       const keeper = players[(1 - player.team) * 5];
       const wide = goalDist > 280 && random() < 0.25;
-      ty = gy + (keeper.y > gy ? -1 : 1) * (GOAL.half - 26) + (random() - 0.5) * 30;
+      ty = gy + (keeper.y > gy ? -1 : 1) * (GOAL.half - 26) + (random() - 0.5) * 30 * diff.shotError;
       if (wide) ty = gy + (keeper.y > gy ? -1 : 1) * (GOAL.half + 26);
     }
     const d = dist(player.x, player.y, tx, ty);
-    const speed = clamp(SHOOT.minSpeed + d * 0.55, SHOOT.minSpeed, SHOOT.maxSpeed);
+    // A charged shot (power 0..1) is genuinely faster: a held strike flies
+    // up to CHARGE.maxSpeedBoost times the tap-shot speed for its range.
+    const base = clamp(SHOOT.minSpeed + d * 0.55, SHOOT.minSpeed, SHOOT.maxSpeed);
+    const charged = power === undefined ? 1 : CHARGE.minPower + (1 - CHARGE.minPower) * power;
+    const speed = clamp(base * charged, SHOOT.minSpeed, SHOOT.maxSpeed * CHARGE.maxSpeedBoost);
     ball.vx = ((tx - player.x) / d) * speed;
     ball.vy = ((ty - player.y) / d) * speed;
     ball.owner = null;
@@ -182,6 +198,15 @@ export function createWorld(random) {
     ball.looseTimer = 0.15;
     state.stats.shots[player.team] += 1;
     return EVENT_KICK;
+  }
+
+  /**
+   * A charged shot: hold to build power, release to strike. This is the
+   * game's signature mechanic — the power bar the renderer draws is this
+   * value, and the shot it fires is faster the longer it was held.
+   */
+  function chargedShot(player, aimX, aimY, power) {
+    return shootBall(player, aimX, aimY, power === undefined ? 0 : power);
   }
 
   function passBall(player) {
@@ -212,7 +237,7 @@ export function createWorld(random) {
     return EVENT_PASS;
   }
 
-  function movePlayer(player, tx, ty, sprint, dt) {
+  function movePlayer(player, tx, ty, sprint, dt, isAI) {
     const dx = tx - player.x;
     const dy = ty - player.y;
     const d = Math.hypot(dx, dy);
@@ -222,7 +247,9 @@ export function createWorld(random) {
       return;
     }
     const tired = player.stamina < PLAYER.staminaLow ? 0.78 : 1;
-    const speed = (sprint && player.stamina > 0 ? PLAYER.sprintSpeed : PLAYER.baseSpeed) * tired;
+    // The difficulty level retunes AI speed: Santai is slower, Sengit faster.
+    const aiFactor = isAI ? diff.aiSpeed : 1;
+    const speed = (sprint && player.stamina > 0 ? PLAYER.sprintSpeed : PLAYER.baseSpeed) * tired * aiFactor;
     const hasBall = ball.owner === player;
     const sp = hasBall ? speed * PLAYER.dribbleFactor : speed;
     player.vx = (dx / d) * sp;
@@ -258,7 +285,7 @@ export function createWorld(random) {
             // Friction-aware prediction: the ball slows as it flies, so the
             // crossing point is ball.y + (vy/vx) * (distance to the line),
             // not a straight-line extrapolation at the current speed.
-            player.diveY = clamp(ball.y + (ball.vy / ball.vx) * (gx - ball.x) + (random() - 0.5) * 70, midY - GOAL.half, midY + GOAL.half);
+            player.diveY = clamp(ball.y + (ball.vy / ball.vx) * (gx - ball.x) + (random() - 0.5) * 70 * diff.keeperError, midY - GOAL.half, midY + GOAL.half);
           }
           return { x: gx + (player.team === 0 ? 6 : -6), y: player.diveY, sprint: false };
         }
@@ -318,7 +345,7 @@ export function createWorld(random) {
     state.goalScorer = ball.lastTouch === team ? null : null;
     state.phase = PHASE_GOAL;
     state.phaseTimer = 2.0;
-    state.message = team === 0 ? 'GOOOL! Garuda Senja!' : 'GOOOL! Pelita Malam!';
+    state.message = team === 0 ? 'Garuda Senja mencetak gol!' : 'Pelita Malam mencetak gol!';
     return team === 0 ? EVENT_GOAL_HOME : EVENT_GOAL_AWAY;
   }
 
@@ -504,14 +531,15 @@ export function createWorld(random) {
         if (ball.owner === p) events |= passBall(p);
         continue;
       }
-      movePlayer(p, order.x, order.y, order.sprint, dt);
+      movePlayer(p, order.x, order.y, order.sprint, dt, !(i === state.controlled && input && !input.auto));
       p.x = clamp(p.x + p.vx * dt, PITCH.left - 10, PITCH.right + 10);
       p.y = clamp(p.y + p.vy * dt, PITCH.top - 10, PITCH.bottom + 10);
     }
 
-    // Controlled-player actions (keyboard / mouse).
+    // Controlled-player actions (keyboard / mouse). A shot is a charged shot:
+    // the power comes from how long the button was held.
     if (input && !input.auto && controlledPlayer && ball.owner === controlledPlayer) {
-      if (input.shoot) events |= shootBall(controlledPlayer, input.aimX, input.aimY);
+      if (input.shoot) events |= chargedShot(controlledPlayer, input.aimX, input.aimY, input.chargePower);
       else if (input.pass) events |= passBall(controlledPlayer);
     }
     if (input && input.switchPlayer) {
@@ -577,6 +605,11 @@ export function createWorld(random) {
     if (ball.owner !== null) state.stats.possession[ball.owner.team] += dt;
 
     events |= stepPlayers(dt, input);
+    // The charged shot being wound up, for the renderer's power bar: only
+    // while the controlled player holds the ball and the button.
+    state.charge = input && input.charge > 0 && ball.owner === players[state.controlled]
+      ? { power: input.charge, aimX: input.aimX, aimY: input.aimY }
+      : null;
     if (state.phase !== PHASE_PLAY) return events;
     events |= stepBall(dt);
     // A player who has just won the ball needs a beat before shooting, so
@@ -608,5 +641,5 @@ export function createWorld(random) {
   }
 
   reset();
-  return { state, reset, step, aiTarget, PHASE_KICKOFF, PHASE_PLAY, PHASE_GOAL, PHASE_OVER };
+  return { state, reset, step, aiTarget, chargedShot, setDifficulty, PHASE_KICKOFF, PHASE_PLAY, PHASE_GOAL, PHASE_OVER };
 }

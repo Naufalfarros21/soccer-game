@@ -28,6 +28,10 @@ export const PLAYER = {
 export const BALL = { radius: 9, friction: 1.15, maxSpeed: 820, captureSpeed: 280 };
 
 export const SHOOT = { minSpeed: 470, maxSpeed: 740, range: 430 };
+
+/** A charged shot: hold Space / the mouse button to build power, release to
+ * shoot. Power 0 is a quick tap, power 1 is a full-power strike. */
+export const CHARGE = { maxTime: 0.9, minPower: 0.35, maxSpeedBoost: 1.15 };
 export const PASS = { speed: 430, lead: 0.35 };
 
 /** Two original, Indonesian-flavoured teams. No commercial names anywhere. */
