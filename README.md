@@ -53,9 +53,12 @@ goal line and comes out for loose balls near the goal.
   posts' line, confetti and a crowd that jumps and cheers on a goal,
   synthesised WebAudio sounds (kick, pass, whistle, goal cheer, crowd) —
   all generated in code, no audio files.
-- **Look:** floodlit night pitch with striped grass, marked penalty boxes,
-  centre circle, corner arcs, goals with nets, stands full of crowd dots,
-  readable kits with shirt numbers and names.
+- **Look:** a live-TV broadcast camera — the pitch is a trapezoid with the
+  far touchline narrower than the near one, floodlit night pitch with
+  striped grass, marked penalty boxes, centre circle, corner arcs, goals
+  with nets, stands full of crowd dots, and players drawn as standing
+  figures in readable kits with shirt numbers (goalkeepers in their own
+  colours), the ball with a shadow and a speed trail.
 
 ## Files
 
@@ -65,8 +68,8 @@ goal line and comes out for loose balls near the goal.
   restarts, clock, stats, chargedShot). No drawing, no browser in it.
 - `game/src/difficulty.js` — the three difficulty levels and how they
   retune the AI.
-- `game/src/render.js` — drawing only: pitch, stands, players, ball,
-  scoreboard and panels.
+- `game/src/render.js` — drawing only: the broadcast camera (perspective
+  trapezoid pitch), humanoid players, ball, scoreboard and panels.
 - `game/src/input.js` — keyboard and mouse input.
 - `game/src/audio.js` — synthesised sounds (WebAudio, no files).
 - `game/src/shots.js` — the screenshot scenes behind `?shot=start|play|goal|end`.
